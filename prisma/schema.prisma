@@ -1,0 +1,192 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String         @id @default(uuid())
+  email                 String         @unique
+  passwordHash          String
+  name                  String?
+  profilePhoto          String?
+  isAdmin               Boolean        @default(false)
+  isPremium             Boolean        @default(false)
+  stripeCustomerId      String?
+  stripeSubscriptionId  String?
+  subscriptionPlan      String         @default("Free") // Free, Basic, Pro, Enterprise
+  subscriptionStatus    String         @default("active") // active, trial, expired, cancelled
+  subscriptionStartDate DateTime?
+  subscriptionEndDate   DateTime?
+  isBlocked             Boolean        @default(false)
+  blockReason           String?
+  deletedAt             DateTime?      // Null means not deleted
+  lastLoginAt           DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  resumes               Resume[]
+  interviews            Interview[]
+  activities            UserActivity[]
+  analyses              ResumeAnalysis[]
+  profile               UserProfile?
+}
+
+model Resume {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename    String
+  textContent String
+  pdfUrl      String?
+  parsedData  String      // JSON: skills, experience, projects, education, rolePreferences, careerLevel
+  createdAt   DateTime    @default(now())
+  interviews  Interview[]
+}
+
+model Interview {
+  id                 String     @id @default(uuid())
+  userId             String
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId           String
+  resume             Resume     @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  rolePreference     String
+  careerLevel        String
+  status             String     @default("STARTED") // STARTED, COMPLETED
+  overallScore       Float?
+  reportData         String?    // JSON: categoryScores, skillGaps, strengths, weaknesses, learningTopics, hiringReadiness
+  interviewerGender  String?    // male, female
+  interviewerName    String?    // Marcus, Sophia
+  interviewerPersona String?    // Friendly, Strict, Professional, etc.
+  difficultyLevel    String?    // beginner, intermediate, advanced
+  interviewType      String?    // HR, technical, behavioral, mixed, project-based
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  questions          Question[]
+}
+
+model Question {
+  id             String    @id @default(uuid())
+  interviewId    String
+  interview      Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  category       String    // HR, Technical, Project-based, Role-specific, Behavioral, Weakness
+  questionText   String
+  order          Int
+  answer         Answer?
+}
+
+model Answer {
+  id           String   @id @default(uuid())
+  questionId   String   @unique
+  question     Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerText   String
+  score        Float?   // Out of 10
+  feedbackData String?  // JSON: strengths, weaknesses, improvedAnswer, communicationFeedback, confidenceLevel, missingKeywords
+  createdAt    DateTime @default(now())
+}
+
+model UserActivity {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String   // LOGIN, START_INTERVIEW, COMPLETE_INTERVIEW, SUBMIT_ANSWER, RESUME_UPLOAD, RESUME_UPGRADE
+  details   String?  // Optional context or JSON summary
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  adminId   String
+  action    String   // UPDATE_SUBSCRIPTION, BLOCK_USER, UNBLOCK_USER, SOFT_DELETE, RESTORE_USER
+  targetId  String   // The user ID affected
+  details   String?  // JSON detailed changes or reason
+  createdAt DateTime @default(now())
+}
+
+model ResumeAnalysis {
+  id                    String   @id @default(uuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  originalResumeText    String
+  targetJobTitle        String?
+  targetJobDescription  String?
+  industry              String?
+  experienceLevel       String?  // Entry, Mid, Senior, Lead
+
+  // ATS Scores
+  overallScore          Int
+  keywordScore          Int
+  skillsScore           Int
+  experienceScore       Int
+  formattingScore       Int
+  readabilityScore      Int
+  grammarScore          Int
+
+  // Detailed lists stored as JSON strings
+  missingKeywords       String   // JSON string of string[]
+  weakBulletPoints      String   // JSON string of { original: string, suggestion: string, reason: string }[]
+  repeatedWords         String   // JSON string of string[]
+  measurableSuggestions String   // JSON string of string[]
+  suggestedSkills       String   // JSON string of string[]
+  feedbackSummary       String   // Text feedback summary
+  sectionCompleteness   String   // JSON string of { section: string, complete: boolean }[]
+  contactInfoChecked    Boolean  @default(true)
+
+  // Enhancement Results
+  enhancedResumeText    String?
+
+  createdAt             DateTime @default(now())
+}
+
+model UserProfile {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Basic Details
+  fullName              String?
+  email                 String?
+  phone                 String?
+  location              String?
+  linkedinUrl           String?
+  githubUrl             String?
+  
+  // Career Details
+  targetJobTitle        String?
+  currentJobTitle       String?
+  experienceLevel       String?  // Entry, Mid, Senior, Lead
+  yearsOfExperience     Int?
+  industry              String?
+  preferredJobType      String?  // Comma-separated or JSON list: full-time, part-time, remote, etc.
+  preferredLocations    String?  // Comma-separated list
+  expectedSalary        String?
+  
+  // Skills and Expertise (JSON list strings)
+  technicalSkills       String?  // JSON: string[]
+  softSkills            String?  // JSON: string[]
+  toolsTechnologies     String?  // JSON: string[]
+  certifications        String?  // JSON: string[]
+  languages             String?  // JSON: string[]
+  
+  // Complex details (JSON structure strings)
+  education             String?  // JSON: { degree: string, institution: string, graduationYear: string, cgpa: string }[]
+  workExperience        String?  // JSON: { company: string, title: string, startDate: string, endDate: string, isCurrent: boolean, responsibilities: string, achievements: string }[]
+  projects              String?  // JSON: { name: string, description: string, techStack: string, link: string, achievements: string }[]
+  
+  // Career Goals (JSON lists or strings)
+  targetCompanies       String?  // JSON: string[]
+  targetRoles           String?  // JSON: string[]
+  shortTermGoal         String?
+  longTermGoal          String?
+  prepFocusAreas        String?  // JSON: string[]
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
